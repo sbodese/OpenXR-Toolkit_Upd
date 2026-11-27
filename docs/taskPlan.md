@@ -8,6 +8,19 @@ means a manual run with the layer installed via `Install-Layer.ps1`.
 
 Legend: ✅ = finding verified in the code, ○ = reported by review, not yet re-verified (check before fixing).
 
+## Progress
+
+| Task | Status | Commit |
+|---|---|---|
+| R-1 VRS mask out-of-bounds read | done, unit tested (`tests/UnitTests`) | `5ae3fe6` |
+| R-4 D3D11 `RSSetViewports` hook not detached | done (attach/detach generated from one list; not unit-testable without a D3D device) | `1407486` |
+| R-8 D3D12 descriptor / timer leak | done, unit tested (`SlotAllocator`) | `9a0d483` |
+| Unit test project | added | `a8a4cdd` |
+| Version 1.4.0 (CAS-Preview) | `version.info` + installer version; local build packaged in `bin\dist\` (unsigned, no MSI) | `5c21064` |
+
+All three fixes still need a headset test (D3D11 + D3D12 app, fixed and eye-tracked foveated rendering, swapchain
+recreation / repeated session start).
+
 ---
 
 ## 1. CAS upscaling
