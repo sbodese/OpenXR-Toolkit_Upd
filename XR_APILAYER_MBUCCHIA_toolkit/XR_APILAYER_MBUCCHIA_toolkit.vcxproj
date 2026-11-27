@@ -239,6 +239,7 @@ $(SolutionDir)\patches\sed.exe -i "s/VALUE \"ProductVersion\", \".*\"$/VALUE \"P
     <ClInclude Include="resource.h" />
     <ClInclude Include="shader_utilities.h" />
     <ClInclude Include="vrsmaskpasses.h" />
+    <ClInclude Include="slotallocator.h" />
     <ClInclude Include="factories.h" />
     <ClInclude Include="framework\dispatch.gen.h" />
     <ClInclude Include="framework\dispatch.h" />

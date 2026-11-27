@@ -28,6 +28,7 @@
 #include "factories.h"
 #include "interfaces.h"
 #include "log.h"
+#include "slotallocator.h"
 
 #include "utils\ScreenGrab12.h"
 #include <wincodec.h>
@@ -64,8 +65,13 @@ namespace {
         return left.ptr < right.ptr;
     };
 
+    // A descriptor heap with a free list. Freed descriptors are reused only after `reuseDelay` command list
+    // submissions (see advanceEpoch()), since command lists in flight may still reference them.
     struct D3D12Heap {
-        void initialize(ID3D12Device* device, D3D12_DESCRIPTOR_HEAP_TYPE type, UINT numDescriptors = 32) {
+        void initialize(ID3D12Device* device,
+                        D3D12_DESCRIPTOR_HEAP_TYPE type,
+                        UINT numDescriptors,
+                        uint64_t reuseDelay) {
             D3D12_DESCRIPTOR_HEAP_DESC desc;
             ZeroMemory(&desc, sizeof(desc));
             heapSize = desc.NumDescriptors = numDescriptors;
@@ -77,16 +83,41 @@ namespace {
             CHECK_HRCMD(device->CreateDescriptorHeap(&desc, IID_PPV_ARGS(set(heap))));
             heapStartCPU = heap->GetCPUDescriptorHandleForHeapStart();
             heapStartGPU = heap->GetGPUDescriptorHandleForHeapStart();
-            heapOffset = 0;
             descSize = device->GetDescriptorHandleIncrementSize(type);
+            std::unique_lock lock(mutex);
+            slots.reset(numDescriptors, reuseDelay);
         }
 
         void allocate(D3D12_CPU_DESCRIPTOR_HANDLE& desc) {
-            assert((UINT)heapOffset < heapSize);
-            desc = CD3DX12_CPU_DESCRIPTOR_HANDLE(heapStartCPU, heapOffset++, descSize);
+            std::unique_lock lock(mutex);
+            const auto index = slots.allocate();
+            if (!index) {
+                throw std::runtime_error(fmt::format("Descriptor heap exhausted ({} descriptors)", heapSize));
+            }
+            desc = CD3DX12_CPU_DESCRIPTOR_HANDLE(heapStartCPU, (INT)*index, descSize);
         }
 
-        // TODO: Implement freeing a descriptor
+        void free(D3D12_CPU_DESCRIPTOR_HANDLE desc) {
+            std::unique_lock lock(mutex);
+            if (!heap || desc.ptr < heapStartCPU.ptr) {
+                return;
+            }
+            const auto index = (desc.ptr - heapStartCPU.ptr) / descSize;
+            if (!slots.free(static_cast<uint32_t>(index))) {
+                DebugLog("D3D12Heap: ignoring free of descriptor %zu that is not allocated\n", index);
+            }
+        }
+
+        // Call once per command list submission.
+        void advanceEpoch() {
+            std::unique_lock lock(mutex);
+            slots.advanceEpoch();
+        }
+
+        uint32_t inUse() const {
+            std::unique_lock lock(mutex);
+            return slots.inUse();
+        }
 
         D3D12_GPU_DESCRIPTOR_HANDLE getGPUHandle(D3D12_CPU_DESCRIPTOR_HANDLE cpuHandle) const {
             INT64 offset = (cpuHandle.ptr - heapStartCPU.ptr) / descSize;
@@ -97,8 +128,11 @@ namespace {
         ComPtr<ID3D12DescriptorHeap> heap;
         D3D12_CPU_DESCRIPTOR_HANDLE heapStartCPU;
         D3D12_GPU_DESCRIPTOR_HANDLE heapStartGPU;
-        INT heapOffset{0};
         UINT descSize;
+
+      private:
+        mutable std::mutex mutex;
+        utilities::SlotAllocator slots;
     };
 
     // Wrap shader resources, common code for root signature creation.
@@ -336,8 +370,12 @@ namespace {
                               public IRenderTargetView,
                               public IDepthStencilView {
       public:
-        D3D12ResourceView(std::shared_ptr<IDevice> device, D3D12_CPU_DESCRIPTOR_HANDLE resourceView)
-            : m_device(device), m_resourceView(resourceView) {
+        D3D12ResourceView(std::shared_ptr<IDevice> device, D3D12_CPU_DESCRIPTOR_HANDLE resourceView, D3D12Heap& heap)
+            : m_device(device), m_resourceView(resourceView), m_heap(heap) {
+        }
+
+        ~D3D12ResourceView() override {
+            m_heap.free(m_resourceView);
         }
 
         Api getApi() const override {
@@ -355,6 +393,7 @@ namespace {
       private:
         const std::shared_ptr<IDevice> m_device;
         const D3D12_CPU_DESCRIPTOR_HANDLE m_resourceView;
+        D3D12Heap& m_heap;
     };
 
     // Wrap a texture resource. Obtained from D3D12Device.
@@ -609,7 +648,7 @@ namespace {
                 D3D12_CPU_DESCRIPTOR_HANDLE handle;
                 m_rvHeap.allocate(handle);
                 device->CreateShaderResourceView(get(m_texture), &desc, handle);
-                return std::make_shared<D3D12ResourceView>(m_device, handle);
+                return std::make_shared<D3D12ResourceView>(m_device, handle, m_rvHeap);
             }
             return nullptr;
         }
@@ -631,7 +670,7 @@ namespace {
                 D3D12_CPU_DESCRIPTOR_HANDLE handle;
                 m_rvHeap.allocate(handle);
                 device->CreateUnorderedAccessView(get(m_texture), nullptr, &desc, handle);
-                return std::make_shared<D3D12ResourceView>(m_device, handle);
+                return std::make_shared<D3D12ResourceView>(m_device, handle, m_rvHeap);
             }
             return nullptr;
         }
@@ -653,7 +692,7 @@ namespace {
                 D3D12_CPU_DESCRIPTOR_HANDLE handle;
                 m_rtvHeap.allocate(handle);
                 device->CreateRenderTargetView(get(m_texture), &desc, handle);
-                return std::make_shared<D3D12ResourceView>(m_device, handle);
+                return std::make_shared<D3D12ResourceView>(m_device, handle, m_rtvHeap);
             }
             return nullptr;
         }
@@ -675,7 +714,7 @@ namespace {
                 D3D12_CPU_DESCRIPTOR_HANDLE handle;
                 m_dsvHeap.allocate(handle);
                 device->CreateDepthStencilView(get(m_texture), &desc, handle);
-                return std::make_shared<D3D12ResourceView>(m_device, handle);
+                return std::make_shared<D3D12ResourceView>(m_device, handle, m_dsvHeap);
             }
             return nullptr;
         }
@@ -733,6 +772,12 @@ namespace {
                     ID3D12Resource* uploadBuffer = nullptr)
             : m_device(device), m_bufferDesc(bufferDesc), m_buffer(buffer), m_currentState(initialState),
               m_rvHeap(rvHeap), m_uploadBuffer(uploadBuffer) {
+        }
+
+        ~D3D12Buffer() override {
+            if (m_constantBufferView) {
+                m_rvHeap.free(m_constantBufferView.value());
+            }
         }
 
         Api getApi() const override {
@@ -868,13 +913,21 @@ namespace {
 
     class D3D12GpuTimer : public IGpuTimer {
       public:
+        // A timer without a slot (all timer slots in use) is inert: start()/stop() do nothing and query() returns 0.
         D3D12GpuTimer(std::shared_ptr<IDevice> device,
                       ID3D12QueryHeap* queryHeap,
                       std::function<uint64_t(UINT, UINT)> queryTimestampDelta,
-                      UINT startIndex,
-                      UINT stopIndex)
+                      std::function<void(UINT)> releaseSlot,
+                      std::optional<UINT> slot)
             : m_device(device), m_queryHeap(queryHeap), m_queryTimestampDelta(queryTimestampDelta),
-              m_startIndex(startIndex), m_stopIndex(stopIndex) {
+              m_releaseSlot(releaseSlot), m_slot(slot), m_startIndex(slot ? *slot * 2 : 0),
+              m_stopIndex(slot ? *slot * 2 + 1 : 0) {
+        }
+
+        ~D3D12GpuTimer() override {
+            if (m_slot) {
+                m_releaseSlot(*m_slot);
+            }
         }
 
         Api getApi() const override {
@@ -886,21 +939,27 @@ namespace {
         }
 
         void start() override {
-            m_device->getContextAs<D3D12>()->EndQuery(get(m_queryHeap), D3D12_QUERY_TYPE_TIMESTAMP, m_startIndex);
+            if (m_slot) {
+                m_device->getContextAs<D3D12>()->EndQuery(get(m_queryHeap), D3D12_QUERY_TYPE_TIMESTAMP, m_startIndex);
+            }
         }
 
         void stop() override {
-            m_device->getContextAs<D3D12>()->EndQuery(get(m_queryHeap), D3D12_QUERY_TYPE_TIMESTAMP, m_stopIndex);
+            if (m_slot) {
+                m_device->getContextAs<D3D12>()->EndQuery(get(m_queryHeap), D3D12_QUERY_TYPE_TIMESTAMP, m_stopIndex);
+            }
         }
 
         uint64_t query(bool reset) const override {
-            return m_queryTimestampDelta(m_startIndex, m_stopIndex);
+            return m_slot ? m_queryTimestampDelta(m_startIndex, m_stopIndex) : 0;
         }
 
       private:
         const std::shared_ptr<IDevice> m_device;
         const ComPtr<ID3D12QueryHeap> m_queryHeap;
         const std::function<uint64_t(UINT, UINT)> m_queryTimestampDelta;
+        const std::function<void(UINT)> m_releaseSlot;
+        const std::optional<UINT> m_slot;
         const UINT m_startIndex;
         const UINT m_stopIndex;
     };
@@ -985,10 +1044,13 @@ namespace {
             }
 
             // Initialize the command lists and heaps.
-            m_rtvHeap.initialize(get(m_device), D3D12_DESCRIPTOR_HEAP_TYPE_RTV, 128);
-            m_dsvHeap.initialize(get(m_device), D3D12_DESCRIPTOR_HEAP_TYPE_DSV, 128);
-            m_rvHeap.initialize(get(m_device), D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV, 128 + MaxModelBuffers);
-            m_samplerHeap.initialize(get(m_device), D3D12_DESCRIPTOR_HEAP_TYPE_SAMPLER);
+            // Freed descriptors/timers may still be referenced by any of the in-flight command lists.
+            m_rtvHeap.initialize(get(m_device), D3D12_DESCRIPTOR_HEAP_TYPE_RTV, 128, NumInflightContexts);
+            m_dsvHeap.initialize(get(m_device), D3D12_DESCRIPTOR_HEAP_TYPE_DSV, 128, NumInflightContexts);
+            m_rvHeap.initialize(
+                get(m_device), D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV, 128 + MaxModelBuffers, NumInflightContexts);
+            m_samplerHeap.initialize(get(m_device), D3D12_DESCRIPTOR_HEAP_TYPE_SAMPLER, 32, NumInflightContexts);
+            m_timerSlots.reset(MaxGpuTimers, NumInflightContexts);
             {
                 D3D12_QUERY_HEAP_DESC desc;
                 ZeroMemory(&desc, sizeof(desc));
@@ -1067,17 +1129,17 @@ namespace {
 
         void shutdown() override {
             // Log some statistics for sizing.
-            DebugLog("heap statistics: samp=%u/%u, rtv=%u/%u, dsv=%u/%u, rv=%u/%u, query=%u/%u\n",
-                     m_samplerHeap.heapOffset,
+            DebugLog("heap statistics (in use): samp=%u/%u, rtv=%u/%u, dsv=%u/%u, rv=%u/%u, timers=%u/%u\n",
+                     m_samplerHeap.inUse(),
                      m_samplerHeap.heapSize,
-                     m_rtvHeap.heapOffset,
+                     m_rtvHeap.inUse(),
                      m_rtvHeap.heapSize,
-                     m_dsvHeap.heapOffset,
+                     m_dsvHeap.inUse(),
                      m_dsvHeap.heapSize,
-                     m_rvHeap.heapOffset,
+                     m_rvHeap.inUse(),
                      m_rvHeap.heapSize,
-                     m_nextGpuTimestampIndex,
-                     ARRAYSIZE(m_queryBuffer));
+                     m_timerSlots.inUse(),
+                     m_timerSlots.capacity());
 
             // Clear all references that could hold a cyclic reference themselves.
             m_currentComputeShader.reset();
@@ -1152,12 +1214,13 @@ namespace {
         }
 
         void flushContext(bool blocking, bool isEndOfFrame = false) override {
-            if (isEndOfFrame) {
+            const UINT numQueries = getNumQueriesInUse();
+            if (isEndOfFrame && numQueries) {
                 // Resolve the timers.
                 m_context->ResolveQueryData(get(m_queryHeap),
                                             D3D12_QUERY_TYPE_TIMESTAMP,
                                             0,
-                                            m_nextGpuTimestampIndex,
+                                            numQueries,
                                             get(m_queryReadbackBuffer),
                                             0);
             }
@@ -1166,6 +1229,15 @@ namespace {
 
             ID3D12CommandList* const lists[] = {get(m_context)};
             m_queue->ExecuteCommandLists(ARRAYSIZE(lists), lists);
+
+            m_rtvHeap.advanceEpoch();
+            m_dsvHeap.advanceEpoch();
+            m_rvHeap.advanceEpoch();
+            m_samplerHeap.advanceEpoch();
+            {
+                std::unique_lock lock(m_timerSlotsMutex);
+                m_timerSlots.advanceEpoch();
+            }
 
             if (blocking) {
                 m_queue->Signal(get(m_fence), ++m_fenceValue);
@@ -1391,15 +1463,24 @@ namespace {
         }
 
         std::shared_ptr<IGpuTimer> createTimer() override {
-            assert(m_nextGpuTimestampIndex < ARRAYSIZE(m_queryBuffer));
-            const UINT startGpuTimestampIndex = m_nextGpuTimestampIndex++;
-            const UINT stopGpuTimestampIndex = m_nextGpuTimestampIndex++;
+            std::optional<uint32_t> slot;
+            {
+                std::unique_lock lock(m_timerSlotsMutex);
+                slot = m_timerSlots.allocate();
+            }
+            if (!slot) {
+                Log("All %u GPU timers are in use, timing will not be available\n", m_timerSlots.capacity());
+            }
+            static_assert(MaxGpuTimers * 2 <= ARRAYSIZE(m_queryBuffer));
             return std::make_shared<D3D12GpuTimer>(
                 shared_from_this(),
                 get(m_queryHeap),
-                [&](UINT startIndex, UINT stopIndex) { return queryTimeStampDelta(startIndex, stopIndex); },
-                startGpuTimestampIndex,
-                stopGpuTimestampIndex);
+                [this](UINT startIndex, UINT stopIndex) { return queryTimeStampDelta(startIndex, stopIndex); },
+                [this](UINT slot) {
+                    std::unique_lock lock(m_timerSlotsMutex);
+                    m_timerSlots.free(slot);
+                },
+                slot ? std::optional<UINT>(*slot) : std::nullopt);
         }
 
         void setShader(std::shared_ptr<IQuadShader> shader, SamplerType sampler) override {
@@ -1922,13 +2003,14 @@ namespace {
         }
 
         void resolveQueries() override {
-            if (m_nextGpuTimestampIndex == 0) {
+            const UINT numQueries = getNumQueriesInUse();
+            if (numQueries == 0) {
                 return;
             }
 
             // Readback the previous set of timers. The queries are resolved in flushContext().
             uint64_t* mappedBuffer;
-            D3D12_RANGE range{0, sizeof(uint64_t) * m_nextGpuTimestampIndex};
+            D3D12_RANGE range{0, sizeof(uint64_t) * numQueries};
             CHECK_HRCMD(m_queryReadbackBuffer->Map(0, &range, reinterpret_cast<void**>(&mappedBuffer)));
             memcpy(m_queryBuffer, mappedBuffer, range.End);
             m_queryReadbackBuffer->Unmap(0, nullptr);
@@ -2156,6 +2238,13 @@ namespace {
             }
         }
 
+        // Number of timestamp queries to resolve/read back: covers every timer slot ever handed out, bounded by the
+        // query heap and m_queryBuffer size (MaxGpuTimers * 2).
+        UINT getNumQueriesInUse() const {
+            std::unique_lock lock(m_timerSlotsMutex);
+            return m_timerSlots.highWaterMark() * 2;
+        }
+
         uint64_t queryTimeStampDelta(UINT startIndex, UINT stopIndex) const {
             return ((m_queryBuffer[stopIndex] - m_queryBuffer[startIndex]) * 1000000) / m_gpuTickFrequency;
         }
@@ -2313,7 +2402,8 @@ namespace {
         ComPtr<ID3D12Fence> m_fence;
         UINT64 m_fenceValue{0};
 
-        UINT m_nextGpuTimestampIndex{0};
+        mutable std::mutex m_timerSlotsMutex;
+        utilities::SlotAllocator m_timerSlots;
         uint64_t m_queryBuffer[MaxGpuTimers * 2];
         uint64_t m_gpuTickFrequency{0};
 
