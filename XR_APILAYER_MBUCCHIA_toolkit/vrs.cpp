@@ -28,6 +28,7 @@
 #include "interfaces.h"
 #include "layer.h"
 #include "log.h"
+#include "vrsmaskpasses.h"
 
 #define CHECK_NVCMD(cmd) xr::detail::_CheckNVResult(cmd, #cmd, FILE_AND_LINE)
 
@@ -873,15 +874,12 @@ namespace {
             // Draw the rings into the mask.
             const auto dispatchX = xr::math::DivideRoundingUp(mask.widthInTiles, 8);
             const auto dispatchY = xr::math::DivideRoundingUp(mask.heightInTiles, 8);
-            for (size_t i = 0; i < std::size(mask.mask) + 1; i++) {
-                size_t target = std::min(i, std::size(mask.mask) - 1);
-                size_t eye = i;
-                ShadingConstants constants;
-                if (m_usingEyeTracking) {
-                    // The combined mask has both eyes.
-                    eye = eye % 2;
-                }
-                constants = makeShadingConstants(eye, mask.widthInTiles, mask.heightInTiles);
+            const auto passes = vrs::GetMaskPasses<ViewCount>(m_usingEyeTracking);
+            static_assert(ViewCount * 2 <= std::extent_v<decltype(ShadingRateMask::cbShading)>);
+            for (size_t i = 0; i < passes.count; i++) {
+                const size_t target = passes.passes[i].target;
+                const size_t eye = passes.passes[i].eye;
+                const ShadingConstants constants = makeShadingConstants(eye, mask.widthInTiles, mask.heightInTiles);
                 mask.cbShading[i]->uploadData(&constants, sizeof(constants));
 
                 m_csShading->updateThreadGroups({dispatchX, dispatchY, 1});
