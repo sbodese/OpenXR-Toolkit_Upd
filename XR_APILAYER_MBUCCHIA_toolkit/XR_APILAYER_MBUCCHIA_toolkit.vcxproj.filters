@@ -68,6 +68,9 @@
     <ClInclude Include="vrsmaskpasses.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="slotallocator.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="..\external\NVIDIAImageScaling\NIS\NIS_Config.h">
       <Filter>Header Files\NIS</Filter>
     </ClInclude>
