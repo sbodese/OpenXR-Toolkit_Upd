@@ -39,6 +39,17 @@ namespace {
     using namespace toolkit::graphics::d3dcommon;
     using namespace toolkit::log;
 
+    // ID3D11DeviceContext methods hooked by the interceptor: X(Method, vtable offset).
+    // The vtable offset is 7 + method index (0-based) for ID3D11DeviceContext.
+    // initializeInterceptor() and uninitializeInterceptor() both expand this list, so every attached hook is detached.
+#define D3D11_CONTEXT_HOOKS(X)                                                                                         \
+    X(PSSetSamplers, 10)                                                                                               \
+    X(OMSetRenderTargets, 33)                                                                                          \
+    X(OMSetRenderTargetsAndUnorderedAccessViews, 34)                                                                   \
+    X(RSSetViewports, 44)                                                                                              \
+    X(CopySubresourceRegion, 46)                                                                                       \
+    X(CopyResource, 47)
+
     const std::wstring_view FontFamily = L"Segoe UI Symbol";
 
     // A debug shader to create a GPU workload for testing.
@@ -1604,64 +1615,21 @@ void main(uint3 id : SV_DispatchThreadID)
             g_instance = this;
 
             // Hook to the Direct3D device context to intercept preparation for the rendering.
-            DetourMethodAttach(get(m_context),
-                               // Method offset is 7 + method index (0-based) for ID3D11DeviceContext.
-                               33,
-                               hooked_ID3D11DeviceContext_OMSetRenderTargets,
-                               g_original_ID3D11DeviceContext_OMSetRenderTargets);
-            DetourMethodAttach(get(m_context),
-                               // Method offset is 7 + method index (0-based) for ID3D11DeviceContext.
-                               34,
-                               hooked_ID3D11DeviceContext_OMSetRenderTargetsAndUnorderedAccessViews,
-                               g_original_ID3D11DeviceContext_OMSetRenderTargetsAndUnorderedAccessViews);
-            DetourMethodAttach(get(m_context),
-                               // Method offset is 7 + method index (0-based) for ID3D11DeviceContext.
-                               44,
-                               hooked_ID3D11DeviceContext_RSSetViewports,
-                               g_original_ID3D11DeviceContext_RSSetViewports);
-            DetourMethodAttach(get(m_context),
-                               // Method offset is 7 + method index (0-based) for ID3D11DeviceContext.
-                               47,
-                               hooked_ID3D11DeviceContext_CopyResource,
-                               g_original_ID3D11DeviceContext_CopyResource);
-            DetourMethodAttach(get(m_context),
-                               // Method offset is 7 + method index (0-based) for ID3D11DeviceContext.
-                               46,
-                               hooked_ID3D11DeviceContext_CopySubresourceRegion,
-                               g_original_ID3D11DeviceContext_CopySubresourceRegion);
-            DetourMethodAttach(get(m_context),
-                               // Method offset is 7 + method index (0-based) for ID3D11DeviceContext.
-                               10,
-                               hooked_ID3D11DeviceContext_PSSetSamplers,
-                               g_original_ID3D11DeviceContext_PSSetSamplers);
+#define ATTACH_CONTEXT_HOOK(Method, Offset)                                                                            \
+    DetourMethodAttach(                                                                                                \
+        get(m_context), Offset, hooked_ID3D11DeviceContext_##Method, g_original_ID3D11DeviceContext_##Method);
+            D3D11_CONTEXT_HOOKS(ATTACH_CONTEXT_HOOK)
+#undef ATTACH_CONTEXT_HOOK
         }
 
         void uninitializeInterceptor() {
-            DetourMethodDetach(get(m_context),
-                               // Method offset is 7 + method index (0-based) for ID3D11DeviceContext.
-                               33,
-                               hooked_ID3D11DeviceContext_OMSetRenderTargets,
-                               g_original_ID3D11DeviceContext_OMSetRenderTargets);
-            DetourMethodDetach(get(m_context),
-                               // Method offset is 7 + method index (0-based) for ID3D11DeviceContext.
-                               34,
-                               hooked_ID3D11DeviceContext_OMSetRenderTargetsAndUnorderedAccessViews,
-                               g_original_ID3D11DeviceContext_OMSetRenderTargetsAndUnorderedAccessViews);
-            DetourMethodDetach(get(m_context),
-                               // Method offset is 7 + method index (0-based) for ID3D11DeviceContext.
-                               47,
-                               hooked_ID3D11DeviceContext_CopyResource,
-                               g_original_ID3D11DeviceContext_CopyResource);
-            DetourMethodDetach(get(m_context),
-                               // Method offset is 7 + method index (0-based) for ID3D11DeviceContext.
-                               46,
-                               hooked_ID3D11DeviceContext_CopySubresourceRegion,
-                               g_original_ID3D11DeviceContext_CopySubresourceRegion);
-            DetourMethodDetach(get(m_context),
-                               // Method offset is 7 + method index (0-based) for ID3D11DeviceContext.
-                               10,
-                               hooked_ID3D11DeviceContext_PSSetSamplers,
-                               g_original_ID3D11DeviceContext_PSSetSamplers);
+            // Detach exactly the hooks attached in initializeInterceptor(). A hook left attached would call into
+            // this DLL after it is unloaded.
+#define DETACH_CONTEXT_HOOK(Method, Offset)                                                                            \
+    DetourMethodDetach(                                                                                                \
+        get(m_context), Offset, hooked_ID3D11DeviceContext_##Method, g_original_ID3D11DeviceContext_##Method);
+            D3D11_CONTEXT_HOOKS(DETACH_CONTEXT_HOOK)
+#undef DETACH_CONTEXT_HOOK
 
             g_instance = nullptr;
         }
