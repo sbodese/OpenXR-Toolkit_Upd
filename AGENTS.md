@@ -83,7 +83,11 @@ devenv.com OpenXR-Toolkit.sln /Build Release
   `PFX_PASSWORD` is set.
 - NuGet deps (layer): Detours, fmt 7.0.1, WIL.
 - CI: `.github/workflows/msbuild.yml` (windows-latest, Release, builds + signs MSI) on `main`, `release/*` and tags.
-- There is **no automated test suite**. Verification = successful build + manual testing in a headset.
+- **Unit tests**: `tests/UnitTests` (dependency-free console app, part of the solution) covers the pure helpers
+  `slotallocator.h` and `vrsmaskpasses.h`. Building it runs the tests and fails on any failure:
+  `msbuild OpenXR-Toolkit.sln -t:UnitTests "-p:Configuration=Release;Platform=x64"`. Put new testable logic in
+  header-only helpers without D3D/OpenXR dependencies and add tests there. Everything touching D3D, OpenXR or
+  hooks still needs a successful build + manual testing in a headset.
 
 ## Running / debugging locally
 

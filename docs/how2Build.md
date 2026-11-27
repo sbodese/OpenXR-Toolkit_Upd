@@ -75,6 +75,16 @@ Output in `bin\x64\Release\`:
 
 DLLs are only signed when the environment variable `PFX_PASSWORD` is set; unsigned is fine for local use.
 
+## 4b. Run the unit tests
+
+```powershell
+& $msbuild OpenXR-Toolkit.sln -t:UnitTests "-p:Configuration=Release;Platform=x64"
+.\bin\tests\x64\Release\UnitTests.exe
+```
+
+The build runs the tests automatically and fails if one fails. The test runner is written to `bin\tests\`, so it is
+never packaged with the layer.
+
 ## 5. Optional: build the MSI installer
 
 Requires the Installer Projects extension.
