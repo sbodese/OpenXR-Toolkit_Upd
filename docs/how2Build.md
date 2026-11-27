@@ -13,11 +13,17 @@ Building from source gives you a layer where **Performance → Upscaling → CAS
 | Git | Submodules |
 
 All commands below run in PowerShell from the repository root.
-`MSBuild.exe` can be located with:
+
+Use an MSBuild that has the **v142 compiler** (MSVC 14.29) installed. VS 2022 alone may list the v142 toolset
+but fail with `MSB8020 … v142 cannot be found` if the "MSVC v142 – VS 2019 C++ x64/x86 build tools" component is
+missing. Either add that component in the VS 2022 installer, or use VS 2019 (Build Tools):
 
 ```powershell
-$msbuild = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest `
-    -requires Microsoft.Component.MSBuild -find MSBuild\**\Bin\MSBuild.exe
+# VS 2019 Build Tools (tested):
+$msbuild = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\2019\BuildTools\MSBuild\Current\Bin\MSBuild.exe"
+# or VS 2022 with the v142 component installed:
+# $msbuild = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest `
+#     -requires Microsoft.Component.MSBuild -find MSBuild\**\Bin\MSBuild.exe
 ```
 
 ## 1. Get the dependencies (submodules)
@@ -30,8 +36,11 @@ git submodule update --init
 
 ```powershell
 & $msbuild XR_APILAYER_MBUCCHIA_toolkit\XR_APILAYER_MBUCCHIA_toolkit.vcxproj -t:restore `
-    -p:RestorePackagesConfig=true -p:Configuration=Release -p:Platform=x64
+    -p:RestorePackagesConfig=true -p:SolutionDir="$PWD\" -p:Configuration=Release -p:Platform=x64
 ```
+
+`SolutionDir` is required: the project imports the packages from `..\packages\`; without it they land in
+`XR_APILAYER_MBUCCHIA_toolkit\packages\` and the build cannot find Detours/fmt/WIL.
 
 (Alternative: `nuget restore OpenXR-Toolkit.sln` if `nuget.exe` is on `PATH`.)
 
@@ -46,15 +55,17 @@ patch=0
 pretty_name=CAS-Preview
 ```
 
-Without it the build keeps the version strings currently in `layer.h` / `resource.rc`.
+Without it the build keeps the version strings currently in `layer.h` / `resource.rc` (DLL file version `1.0.0.0`).
 Note: the pre-build step rewrites these tracked files in place; revert them with
 `git checkout -- XR_APILAYER_MBUCCHIA_toolkit/layer.h XR_APILAYER_MBUCCHIA_toolkit/resource.rc` before committing.
 
 ## 4. Build the layer
 
+Build through the solution so the `FW1FontWrapper` project (menu font rendering) is built first – building the
+`.vcxproj` alone fails with `LNK1181: FW1FontWrapper.lib`:
+
 ```powershell
-& $msbuild XR_APILAYER_MBUCCHIA_toolkit\XR_APILAYER_MBUCCHIA_toolkit.vcxproj `
-    -p:Configuration=Release -p:Platform=x64 -m
+& $msbuild OpenXR-Toolkit.sln -t:XR_APILAYER_MBUCCHIA_toolkit "-p:Configuration=Release;Platform=x64" -m
 ```
 
 Output in `bin\x64\Release\`:
