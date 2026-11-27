@@ -1,0 +1,286 @@
+<mxfile host="drawio" version="24.0.0">
+  <diagram id="runtime" name="Runtime architecture">
+    <mxGraphModel dx="1600" dy="900" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1600" pageHeight="900" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+
+        <mxCell id="title" value="OpenXR Toolkit – Runtime architecture" style="text;html=1;fontSize=20;fontStyle=1;align=left;verticalAlign=middle;" vertex="1" parent="1">
+          <mxGeometry x="40" y="0" width="600" height="30" as="geometry" />
+        </mxCell>
+
+        <!-- Left column: OpenXR call chain -->
+        <mxCell id="app" value="&lt;b&gt;OpenXR application&lt;/b&gt;&lt;br&gt;(MSFS, DCS, X-Plane, …)&lt;br&gt;D3D11 / D3D12" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;" vertex="1" parent="1">
+          <mxGeometry x="40" y="60" width="200" height="80" as="geometry" />
+        </mxCell>
+        <mxCell id="loader" value="&lt;b&gt;OpenXR Loader&lt;/b&gt;&lt;br&gt;reads implicit layers from&lt;br&gt;HKLM\…\OpenXR\1\ApiLayers\Implicit" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;" vertex="1" parent="1">
+          <mxGeometry x="40" y="200" width="200" height="80" as="geometry" />
+        </mxCell>
+        <mxCell id="nextlayers" value="&lt;b&gt;Downstream API layers&lt;/b&gt;&lt;br&gt;(optional, e.g. Ultraleap)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;dashed=1;" vertex="1" parent="1">
+          <mxGeometry x="40" y="430" width="200" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="runtime" value="&lt;b&gt;OpenXR Runtime&lt;/b&gt;&lt;br&gt;(WMR, SteamVR, Oculus, Varjo, Pimax, …)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;" vertex="1" parent="1">
+          <mxGeometry x="40" y="560" width="200" height="70" as="geometry" />
+        </mxCell>
+        <mxCell id="headset" value="&lt;b&gt;Headset&lt;/b&gt;" style="shape=mxgraph.basic.rect;rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;" vertex="1" parent="1">
+          <mxGeometry x="40" y="700" width="200" height="50" as="geometry" />
+        </mxCell>
+
+        <!-- Layer DLL container -->
+        <mxCell id="layer" value="XR_APILAYER_MBUCCHIA_toolkit.dll  (C++17, x64)" style="swimlane;startSize=30;html=1;rounded=1;fillColor=#fff2cc;strokeColor=#d6b656;fontStyle=1;fontSize=14;swimlaneFillColor=#fffdf5;" vertex="1" parent="1">
+          <mxGeometry x="300" y="40" width="900" height="720" as="geometry" />
+        </mxCell>
+
+        <!-- Framework -->
+        <mxCell id="fw" value="framework/" style="swimlane;startSize=25;html=1;rounded=0;fillColor=#f5f5f5;strokeColor=#666666;" vertex="1" parent="layer">
+          <mxGeometry x="20" y="40" width="240" height="220" as="geometry" />
+        </mxCell>
+        <mxCell id="entry" value="&lt;b&gt;entry.cpp&lt;/b&gt;&lt;br&gt;xrNegotiateLoaderApiLayerInterface&lt;br&gt;xrCreateApiLayerInstance&lt;br&gt;log file init" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#666666;fontSize=11;" vertex="1" parent="fw">
+          <mxGeometry x="10" y="35" width="220" height="75" as="geometry" />
+        </mxCell>
+        <mxCell id="dispatch" value="&lt;b&gt;dispatch.gen.h/.cpp&lt;/b&gt; (generated)&lt;br&gt;class OpenXrApi&lt;br&gt;m_xr* = next layer / runtime&lt;br&gt;&lt;i&gt;from layer_apis.py via dispatch_generator.py&lt;/i&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#666666;fontSize=11;" vertex="1" parent="fw">
+          <mxGeometry x="10" y="125" width="220" height="85" as="geometry" />
+        </mxCell>
+
+        <!-- Core layer -->
+        <mxCell id="core" value="&lt;b&gt;layer.cpp&lt;/b&gt;&lt;br&gt;class OpenXrLayer : OpenXrApi&lt;br&gt;&lt;br&gt;&lt;div style=&quot;text-align:left;font-size:11px&quot;&gt;• xrCreateInstance / xrGetSystem&lt;br&gt;• xrEnumerateViewConfigurationViews (upscaling res.)&lt;br&gt;• xrCreateSession / xrCreateSwapchain&lt;br&gt;• xrLocateViews (FOV, IPD, world scale)&lt;br&gt;• xrSyncActions / xrGetActionState* (hand → ctrl)&lt;br&gt;• xrWaitFrame / xrBeginFrame&lt;br&gt;• &lt;b&gt;xrEndFrame&lt;/b&gt;: upscale, post-process,&lt;br&gt;&amp;nbsp;&amp;nbsp;menu overlay, screenshots, stats&lt;/div&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;verticalAlign=top;spacingTop=6;" vertex="1" parent="layer">
+          <mxGeometry x="290" y="40" width="330" height="220" as="geometry" />
+        </mxCell>
+
+        <!-- Services -->
+        <mxCell id="svc" value="Services" style="swimlane;startSize=25;html=1;fillColor=#f5f5f5;strokeColor=#666666;" vertex="1" parent="layer">
+          <mxGeometry x="650" y="40" width="230" height="220" as="geometry" />
+        </mxCell>
+        <mxCell id="config" value="&lt;b&gt;config.cpp&lt;/b&gt;&lt;br&gt;config::IConfigManager&lt;br&gt;per-app settings (Setting* keys)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#666666;fontSize=11;" vertex="1" parent="svc">
+          <mxGeometry x="10" y="35" width="210" height="75" as="geometry" />
+        </mxCell>
+        <mxCell id="log" value="&lt;b&gt;log.cpp / utilities.cpp&lt;/b&gt;&lt;br&gt;Log / DebugLog&lt;br&gt;ETW TraceLogging (OpenXRToolkit)&lt;br&gt;CPU timers" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#666666;fontSize=11;" vertex="1" parent="svc">
+          <mxGeometry x="10" y="125" width="210" height="85" as="geometry" />
+        </mxCell>
+
+        <!-- Graphics -->
+        <mxCell id="gfx" value="Graphics (toolkit::graphics)" style="swimlane;startSize=25;html=1;fillColor=#d5e8d4;strokeColor=#82b366;swimlaneFillColor=#f4fbf3;" vertex="1" parent="layer">
+          <mxGeometry x="20" y="290" width="860" height="250" as="geometry" />
+        </mxCell>
+        <mxCell id="device" value="&lt;b&gt;IDevice / ITexture / IContext&lt;/b&gt;&lt;br&gt;d3d11.cpp · d3d12.cpp · d3dcommon.h&lt;br&gt;API abstraction, GPU timers" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#82b366;fontSize=11;" vertex="1" parent="gfx">
+          <mxGeometry x="10" y="40" width="250" height="80" as="geometry" />
+        </mxCell>
+        <mxCell id="detours" value="&lt;b&gt;Detours hooks&lt;/b&gt; on app's D3D context&lt;br&gt;(detours_helpers.h)&lt;br&gt;mip-map bias, VRS binding,&lt;br&gt;render-pass detection" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#82b366;fontSize=11;" vertex="1" parent="gfx">
+          <mxGeometry x="10" y="140" width="250" height="90" as="geometry" />
+        </mxCell>
+        <mxCell id="upscale" value="&lt;b&gt;Upscalers&lt;/b&gt; (IImageProcessor)&lt;br&gt;nis.cpp · fsr.cpp · cas.cpp&lt;br&gt;NIS / FSR / CAS.hlsl" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#82b366;fontSize=11;" vertex="1" parent="gfx">
+          <mxGeometry x="280" y="40" width="180" height="80" as="geometry" />
+        </mxCell>
+        <mxCell id="post" value="&lt;b&gt;Post-processing&lt;/b&gt;&lt;br&gt;imageprocess.cpp&lt;br&gt;postprocess.hlsl" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#82b366;fontSize=11;" vertex="1" parent="gfx">
+          <mxGeometry x="480" y="40" width="180" height="80" as="geometry" />
+        </mxCell>
+        <mxCell id="vrs" value="&lt;b&gt;Foveated rendering&lt;/b&gt;&lt;br&gt;vrs.cpp (IVariableRateShader)&lt;br&gt;VRS.hlsl · NVAPI" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#82b366;fontSize=11;" vertex="1" parent="gfx">
+          <mxGeometry x="680" y="40" width="170" height="80" as="geometry" />
+        </mxCell>
+        <mxCell id="menu" value="&lt;b&gt;In-headset menu&lt;/b&gt;&lt;br&gt;menu.cpp (IMenuHandler)&lt;br&gt;FW1FontWrapper" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#82b366;fontSize=11;" vertex="1" parent="gfx">
+          <mxGeometry x="280" y="140" width="180" height="90" as="geometry" />
+        </mxCell>
+        <mxCell id="grab" value="&lt;b&gt;Screenshots&lt;/b&gt;&lt;br&gt;utils/ScreenGrab11/12" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#82b366;fontSize=11;" vertex="1" parent="gfx">
+          <mxGeometry x="480" y="140" width="180" height="90" as="geometry" />
+        </mxCell>
+        <mxCell id="fa" value="&lt;b&gt;Frame analyzer&lt;/b&gt;&lt;br&gt;frameanalyzer.cpp&lt;br&gt;(IFrameAnalyzer: detect&lt;br&gt;per-eye render passes)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#82b366;fontSize=11;" vertex="1" parent="gfx">
+          <mxGeometry x="680" y="140" width="170" height="90" as="geometry" />
+        </mxCell>
+
+        <!-- Input -->
+        <mxCell id="input" value="Input (toolkit::input)" style="swimlane;startSize=25;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;swimlaneFillColor=#faf6fc;" vertex="1" parent="layer">
+          <mxGeometry x="20" y="570" width="860" height="130" as="geometry" />
+        </mxCell>
+        <mxCell id="hand" value="&lt;b&gt;Hand tracking → controller&lt;/b&gt;&lt;br&gt;hand2controller.cpp (IHandTracker)&lt;br&gt;XR_EXT_hand_tracking, gesture mapping (.cfg)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#9673a6;fontSize=11;" vertex="1" parent="input">
+          <mxGeometry x="10" y="35" width="400" height="80" as="geometry" />
+        </mxCell>
+        <mxCell id="eye" value="&lt;b&gt;Eye tracking&lt;/b&gt; (for dynamic foveated rendering)&lt;br&gt;eyetracker.cpp (IEyeTracker)&lt;br&gt;XR_EXT_eye_gaze · FB social eye tracking · HP Omnicept · Pimax aSeeVR" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#9673a6;fontSize=11;" vertex="1" parent="input">
+          <mxGeometry x="430" y="35" width="420" height="80" as="geometry" />
+        </mxCell>
+
+        <!-- Right column: stores and tools -->
+        <mxCell id="reg" value="&lt;b&gt;Windows Registry&lt;/b&gt;&lt;br&gt;&lt;div style=&quot;text-align:left;font-size:10px&quot;&gt;HKCU\SOFTWARE\OpenXR_Toolkit\&amp;lt;app&amp;gt;&lt;br&gt;HKLM\SOFTWARE\OpenXR_Toolkit (safe_mode, developer)&lt;br&gt;HKLM\…\Khronos\OpenXR\1\ApiLayers\Implicit&lt;/div&gt;" style="shape=cylinder3;whiteSpace=wrap;html=1;boundedLbl=1;size=10;fillColor=#f8cecc;strokeColor=#b85450;" vertex="1" parent="1">
+          <mxGeometry x="1260" y="60" width="300" height="110" as="geometry" />
+        </mxCell>
+        <mxCell id="appdata" value="&lt;b&gt;%LOCALAPPDATA%\OpenXR-Toolkit&lt;/b&gt;&lt;br&gt;&lt;div style=&quot;text-align:left;font-size:10px&quot;&gt;logs\ (log, ETW traces)&lt;br&gt;screenshots\ · stats\ (CSV)&lt;br&gt;configs\ (custom hand mappings)&lt;/div&gt;" style="shape=cylinder3;whiteSpace=wrap;html=1;boundedLbl=1;size=10;fillColor=#f8cecc;strokeColor=#b85450;" vertex="1" parent="1">
+          <mxGeometry x="1260" y="220" width="300" height="110" as="geometry" />
+        </mxCell>
+        <mxCell id="install" value="&lt;b&gt;Install folder (dllHome)&lt;/b&gt;&lt;br&gt;&lt;div style=&quot;text-align:left;font-size:10px&quot;&gt;shaders\*.hlsl (compiled at runtime)&lt;br&gt;default *.cfg hand mappings&lt;br&gt;XR_APILAYER_MBUCCHIA_toolkit.json&lt;/div&gt;" style="shape=cylinder3;whiteSpace=wrap;html=1;boundedLbl=1;size=10;fillColor=#f8cecc;strokeColor=#b85450;" vertex="1" parent="1">
+          <mxGeometry x="1260" y="380" width="300" height="110" as="geometry" />
+        </mxCell>
+        <mxCell id="companion" value="&lt;b&gt;Companion app&lt;/b&gt; (C# WinForms)&lt;br&gt;enable/disable layer, safe mode,&lt;br&gt;per-app bypass/reset, tracing" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=11;" vertex="1" parent="1">
+          <mxGeometry x="1260" y="560" width="300" height="70" as="geometry" />
+        </mxCell>
+        <mxCell id="maptool" value="&lt;b&gt;Mapping tool&lt;/b&gt; (C# WinForms)&lt;br&gt;edits hand-tracking *.cfg files" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=11;" vertex="1" parent="1">
+          <mxGeometry x="1260" y="670" width="300" height="60" as="geometry" />
+        </mxCell>
+
+        <!-- Edges -->
+        <mxCell id="e1" value="xr* calls" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=block;" edge="1" parent="1" source="app" target="loader">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e2" value="loads via JSON manifest" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=block;" edge="1" parent="1" source="loader" target="entry">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e3" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=block;" edge="1" parent="1" source="entry" target="dispatch">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e4" value="virtual overrides" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=block;" edge="1" parent="1" source="dispatch" target="core">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e5" value="m_xr* (next in chain)" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=block;" edge="1" parent="1" source="dispatch" target="nextlayers">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e6" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=block;" edge="1" parent="1" source="nextlayers" target="runtime">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e7" value="composited frames" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=block;" edge="1" parent="1" source="runtime" target="headset">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e8" value="D3D draw calls (hooked)" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=block;dashed=1;strokeColor=#82b366;" edge="1" parent="1" source="app" target="detours">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="270" y="100" />
+              <mxPoint x="270" y="520" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e9" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=block;" edge="1" parent="1" source="core" target="config">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e10" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=block;" edge="1" parent="1" source="core" target="gfx">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e11" value="reads / writes" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=block;startArrow=block;strokeColor=#b85450;" edge="1" parent="1" source="config" target="reg">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e12" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=block;strokeColor=#b85450;" edge="1" parent="1" source="log" target="appdata">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e13" value="shaders" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=block;strokeColor=#b85450;" edge="1" parent="1" source="install" target="gfx">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e14" value="mappings" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=block;strokeColor=#b85450;" edge="1" parent="1" source="install" target="hand">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="1230" y="460" />
+              <mxPoint x="1230" y="580" />
+              <mxPoint x="540" y="580" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e15" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=block;strokeColor=#6c8ebf;" edge="1" parent="1" source="companion" target="reg">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="1580" y="595" />
+              <mxPoint x="1580" y="115" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e16" value="*.cfg" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=block;strokeColor=#6c8ebf;" edge="1" parent="1" source="maptool" target="appdata">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="1590" y="700" />
+              <mxPoint x="1590" y="275" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e17" value="gaze → VRS center" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=block;dashed=1;strokeColor=#9673a6;" edge="1" parent="1" source="eye" target="vrs">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+
+  <diagram id="build" name="Build &amp; deployment">
+    <mxGraphModel dx="1600" dy="700" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1400" pageHeight="700" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+
+        <mxCell id="btitle" value="OpenXR Toolkit – Build &amp; deployment (OpenXR-Toolkit.sln)" style="text;html=1;fontSize=20;fontStyle=1;align=left;verticalAlign=middle;" vertex="1" parent="1">
+          <mxGeometry x="40" y="0" width="700" height="30" as="geometry" />
+        </mxCell>
+
+        <mxCell id="ext" value="&lt;b&gt;external/&lt;/b&gt; (git submodules + vendored)&lt;br&gt;&lt;div style=&quot;text-align:left;font-size:10px&quot;&gt;OpenXR-SDK, OpenXR-SDK-Source,&lt;br&gt;OpenXR-MixedReality (XrUtility),&lt;br&gt;NIS, FidelityFX-FSR, FidelityFX-CAS,&lt;br&gt;NVAPI, Omnicept-SDK, aSeeVRClient,&lt;br&gt;FW1FontWrapper, d3dx12, FB headers&lt;/div&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;" vertex="1" parent="1">
+          <mxGeometry x="40" y="60" width="260" height="130" as="geometry" />
+        </mxCell>
+        <mxCell id="nuget" value="&lt;b&gt;NuGet&lt;/b&gt;&lt;br&gt;Detours · fmt · WIL" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;" vertex="1" parent="1">
+          <mxGeometry x="40" y="220" width="260" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="gen" value="&lt;b&gt;Pre-build&lt;/b&gt;&lt;br&gt;python dispatch_generator.py&lt;br&gt;→ dispatch.gen.h/.cpp&lt;br&gt;version.info → layer.h, resource.rc (sed)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=11;" vertex="1" parent="1">
+          <mxGeometry x="40" y="310" width="260" height="80" as="geometry" />
+        </mxCell>
+
+        <mxCell id="fw1" value="&lt;b&gt;FW1FontWrapper&lt;/b&gt;&lt;br&gt;(static lib)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;" vertex="1" parent="1">
+          <mxGeometry x="380" y="60" width="200" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="dll" value="&lt;b&gt;XR_APILAYER_MBUCCHIA_toolkit&lt;/b&gt;&lt;br&gt;(vcxproj, v142, C++17)&lt;br&gt;→ .dll + .pdb" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;" vertex="1" parent="1">
+          <mxGeometry x="380" y="200" width="200" height="80" as="geometry" />
+        </mxCell>
+        <mxCell id="post" value="&lt;b&gt;Post-build&lt;/b&gt;&lt;br&gt;copy JSON, scripts, .wprp, DLL deps&lt;br&gt;copy *.hlsl + patch NIS/FSR headers&lt;br&gt;(patches/, patch.exe)&lt;br&gt;sign DLLs if PFX_PASSWORD set" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=11;" vertex="1" parent="1">
+          <mxGeometry x="380" y="310" width="200" height="100" as="geometry" />
+        </mxCell>
+        <mxCell id="comp" value="&lt;b&gt;companion&lt;/b&gt;&lt;br&gt;(csproj, .NET 4.7.2)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;" vertex="1" parent="1">
+          <mxGeometry x="380" y="450" width="200" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="mt" value="&lt;b&gt;mappingtool&lt;/b&gt;&lt;br&gt;(csproj, .NET 4.7.2)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;" vertex="1" parent="1">
+          <mxGeometry x="380" y="540" width="200" height="60" as="geometry" />
+        </mxCell>
+
+        <mxCell id="bin" value="&lt;b&gt;bin\x64\&amp;lt;Config&amp;gt;\&lt;/b&gt;&lt;br&gt;&lt;div style=&quot;text-align:left;font-size:10px&quot;&gt;XR_APILAYER_MBUCCHIA_toolkit.dll/.json&lt;br&gt;shaders\ · Install/Uninstall-Layer.ps1&lt;br&gt;OXRTK*.wprp · jsoncpp, libzmq, aSeeVRClient.dll&lt;/div&gt;" style="shape=folder;tabWidth=60;tabHeight=14;tabPosition=left;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;" vertex="1" parent="1">
+          <mxGeometry x="680" y="220" width="280" height="110" as="geometry" />
+        </mxCell>
+        <mxCell id="setup" value="&lt;b&gt;Setup&lt;/b&gt; (installer.vdproj)&lt;br&gt;+ mappings/*.cfg, EULA, README.rtf" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;" vertex="1" parent="1">
+          <mxGeometry x="680" y="420" width="280" height="70" as="geometry" />
+        </mxCell>
+        <mxCell id="msi" value="&lt;b&gt;installer\output\OpenXR-Toolkit.msi&lt;/b&gt;&lt;br&gt;signed with signtool (CI)" style="shape=folder;tabWidth=60;tabHeight=14;tabPosition=left;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;" vertex="1" parent="1">
+          <mxGeometry x="1040" y="410" width="300" height="90" as="geometry" />
+        </mxCell>
+        <mxCell id="dev" value="&lt;b&gt;Dev install&lt;/b&gt;&lt;br&gt;Install-Layer.ps1 registers JSON in&lt;br&gt;HKLM\…\OpenXR\1\ApiLayers\Implicit&lt;br&gt;(ordered before Ultraleap)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontSize=11;" vertex="1" parent="1">
+          <mxGeometry x="1040" y="230" width="300" height="90" as="geometry" />
+        </mxCell>
+        <mxCell id="ci" value="&lt;b&gt;GitHub Actions&lt;/b&gt; (msbuild.yml)&lt;br&gt;windows-latest · Release&lt;br&gt;submodules → nuget restore → devenv /Build → sign → upload MSI + PDB&lt;br&gt;on main, release/*, tags x.y.z" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=11;dashed=1;" vertex="1" parent="1">
+          <mxGeometry x="680" y="560" width="660" height="80" as="geometry" />
+        </mxCell>
+
+        <mxCell id="b1" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=block;" edge="1" parent="1" source="ext" target="fw1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="b2" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=block;" edge="1" parent="1" source="ext" target="dll">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="b3" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=block;" edge="1" parent="1" source="nuget" target="dll">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="b4" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=block;" edge="1" parent="1" source="gen" target="dll">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="b5" value="links" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=block;" edge="1" parent="1" source="fw1" target="dll">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="b6" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=block;" edge="1" parent="1" source="dll" target="post">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="b7" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=block;" edge="1" parent="1" source="post" target="bin">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="b8" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=block;" edge="1" parent="1" source="bin" target="setup">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="b9" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=block;" edge="1" parent="1" source="comp" target="setup">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="b10" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=block;" edge="1" parent="1" source="mt" target="setup">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="b11" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=block;" edge="1" parent="1" source="setup" target="msi">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="b12" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=block;dashed=1;" edge="1" parent="1" source="bin" target="dev">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>
